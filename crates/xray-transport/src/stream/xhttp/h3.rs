@@ -4,12 +4,13 @@
 //! endpoint, optionally hopping its UDP carrier across configured ports.
 //! Connection-pool policy belongs above this layer.
 
+use portable_atomic::AtomicU64;
 use std::fmt;
 use std::future::{poll_fn, Future};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket as StdUdpSocket};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::task::{ready, Context, Poll};
 use std::time::Duration;

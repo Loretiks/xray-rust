@@ -20,13 +20,14 @@
 //! download whatever it says; here it stops both, so one switch takes the
 //! kernel path out of a process that must not use it.
 
+use portable_atomic::AtomicU64;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::future::poll_fn;
 use std::io::{self, IoSlice, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::{ready, Context, Poll};
 

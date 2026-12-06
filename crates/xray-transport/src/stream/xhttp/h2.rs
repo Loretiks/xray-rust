@@ -7,11 +7,12 @@
 //! end cancels that exchange, while a shared reset handle keeps the reset
 //! scoped to that stream and returns reserved capacity to the connection.
 
+use portable_atomic::AtomicU64;
 use std::collections::VecDeque;
 use std::future::{poll_fn, Future};
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{ready, Context, Poll, Waker};
 

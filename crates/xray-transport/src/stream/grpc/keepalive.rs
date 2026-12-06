@@ -18,9 +18,10 @@
 //! goes the other way round for [`LastRead`]: a heartbeat that appears only on
 //! a *quiet* connection is a sharper signal than one that appears always.
 
+use portable_atomic::AtomicU64;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 

@@ -8,10 +8,11 @@
 //! after its complete request head is flushed, allowing upload and response
 //! download to progress independently for `stream-up` and `stream-one`.
 
+use portable_atomic::AtomicU64;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 

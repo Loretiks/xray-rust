@@ -963,6 +963,7 @@ dependencies = [
  "libc",
  "nix",
  "parking_lot",
+ "portable-atomic",
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "rand_core 0.6.4",
@@ -1659,6 +1660,12 @@ dependencies = [
  "universal-hash 0.6.1",
  "zeroize",
 ]
+
+[[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "potential_utf"
@@ -3013,6 +3020,7 @@ dependencies = [
  "http",
  "libc",
  "loom",
+ "portable-atomic",
  "quinn",
  "rand 0.8.6",
  "rcgen",
@@ -3139,6 +3147,7 @@ dependencies = [
  "ml-dsa",
  "num-bigint",
  "polyval",
+ "portable-atomic",
  "quinn",
  "quinn-proto",
  "rand 0.8.6",
@@ -3169,6 +3178,7 @@ name = "xray-tun"
 version = "0.10.1"
 dependencies = [
  "bytes",
+ "portable-atomic",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -3201,6 +3211,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "gotatun",
+ "portable-atomic",
  "rand 0.8.6",
  "serde_json",
  "smoltcp",

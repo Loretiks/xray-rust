@@ -20,10 +20,11 @@
 //!
 //! Nothing is measured when the runtime log is off.
 
+use portable_atomic::AtomicU64;
 use std::{
     net::SocketAddr,
     sync::{
-        atomic::{AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicU32, Ordering},
         Arc, Mutex, PoisonError,
     },
     time::{Duration, Instant},

@@ -2,10 +2,11 @@
 //! with its own HTTP/2 client: one connection per tunnel, that client's
 //! SETTINGS and windows, extended CONNECT (RFC 8441) and the packets in
 //! DATAGRAM capsules on the request stream.
+use portable_atomic::AtomicU64;
 use std::future::poll_fn;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;

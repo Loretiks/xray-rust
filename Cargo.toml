@@ -60,6 +60,7 @@ libc = "0.2"
 loom = "0.7"
 ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc"] }
 polyval = { version = "0.7", features = ["zeroize"] }
+portable-atomic = "1.11"
 prost = "0.14"
 rand = "0.8"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }

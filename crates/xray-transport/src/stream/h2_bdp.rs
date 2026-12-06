@@ -39,7 +39,8 @@
 //!   Sixteen such windows fit in the 16 MiB connection window the transport
 //!   opens with, so the memory stalled readers can pin stays where it was.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use portable_atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::task::Waker;
 

@@ -291,7 +291,7 @@ async fn copy_direction_with_counter<R, W>(
     writer: &mut W,
     mut activity: impl CopyActivity,
     buffer_size: usize,
-    counter: Option<&std::sync::atomic::AtomicU64>,
+    counter: Option<&portable_atomic::AtomicU64>,
 ) -> io::Result<u64>
 where
     R: AsyncRead + Unpin,

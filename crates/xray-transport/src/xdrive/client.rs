@@ -11,11 +11,12 @@
 //! keeps, or up to `max_conns` HTTP/1.1 connections per host once a host
 //! answered over HTTP/1.1, which every client of a storage then knows.
 
+use portable_atomic::AtomicU64;
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::task::{ready, Context, Poll};
 use std::time::Duration;

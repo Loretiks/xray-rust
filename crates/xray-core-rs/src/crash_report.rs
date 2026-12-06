@@ -10,6 +10,7 @@
 //! why this one ended. Messages pass through the redaction below: addresses,
 //! domains, URLs, UUIDs and key-like tokens never reach the ring or the file.
 
+use portable_atomic::AtomicU64;
 use std::any::Any;
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -20,7 +21,7 @@ use std::io::{self, Write as _};
 use std::net::{IpAddr, SocketAddr};
 use std::panic::{AssertUnwindSafe, Location, PanicHookInfo};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 

@@ -10,5 +10,6 @@ description = "Bounded packet queues and TUN abstractions for xray-rust"
 
 [dependencies]
 bytes.workspace = true
+portable-atomic.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

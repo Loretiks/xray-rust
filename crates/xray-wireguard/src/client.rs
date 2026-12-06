@@ -1,12 +1,13 @@
 use crate::{io as transport, stack};
 use crate::{Config, FlowLimits};
 use bytes::Bytes;
+use portable_atomic::AtomicU64;
 use std::{
     fmt, io,
     net::{IpAddr, SocketAddr},
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc,
     },
     task::{Context, Poll},

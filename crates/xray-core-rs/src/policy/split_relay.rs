@@ -11,16 +11,16 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 #[repr(align(128))]
 struct IdleActivity {
     origin: tokio::time::Instant,
-    elapsed_ns: std::sync::atomic::AtomicU64,
-    bulk_elapsed_ns: std::sync::atomic::AtomicU64,
+    elapsed_ns: portable_atomic::AtomicU64,
+    bulk_elapsed_ns: portable_atomic::AtomicU64,
     bulk: std::sync::atomic::AtomicBool,
 }
 impl IdleActivity {
     fn new() -> Self {
         Self {
             origin: tokio::time::Instant::now(),
-            elapsed_ns: std::sync::atomic::AtomicU64::new(0),
-            bulk_elapsed_ns: std::sync::atomic::AtomicU64::new(0),
+            elapsed_ns: portable_atomic::AtomicU64::new(0),
+            bulk_elapsed_ns: portable_atomic::AtomicU64::new(0),
             bulk: std::sync::atomic::AtomicBool::new(false),
         }
     }
