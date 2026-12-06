@@ -84,10 +84,21 @@ impl DnsOutboundQuery {
     }
 
     pub const fn hijack_unsafe(&self) -> Option<DnsHijackUnsafe> {
-        if self.hijack_unsafe.is_empty() {
+        // AD, CD, DO and EDNS options only ask for DNSSEC data the core resolver does not keep. A
+        // non-validating resolver answers such queries without it (RFC 6840 section 5.7, RFC 6891
+        // section 6.1.2); refusing them breaks LAN clients such as dig and systemd-resolved when the
+        // core serves DNS for a whole network.
+        let unsafe_bits = DnsHijackUnsafe(
+            self.hijack_unsafe.0
+                & !(HIJACK_UNSAFE_AD
+                    | HIJACK_UNSAFE_CD
+                    | HIJACK_UNSAFE_DO
+                    | HIJACK_UNSAFE_EDNS_OPTIONS),
+        );
+        if unsafe_bits.is_empty() {
             None
         } else {
-            Some(self.hijack_unsafe)
+            Some(unsafe_bits)
         }
     }
 }
@@ -999,40 +1010,29 @@ mod tests {
     }
 
     #[test]
-    fn dnssec_and_edns_semantics_are_typed_as_unsafe_hijacks() {
+    fn dnssec_bits_and_edns_options_are_answered_without_dnssec_data() {
         let policy = CompiledDnsOutboundPolicy::default();
 
-        let ad = policy
-            .decide_message(&query(1, "example.com", DNS_TYPE_A, DNS_FLAG_AD), false)
-            .unwrap();
-        let DnsOutboundDecision::HijackUnsafe(ad) = ad else {
-            panic!("expected unsafe AD hijack");
-        };
-        assert!(ad.authenticated_data());
-
-        let cd = policy
-            .decide_message(&query(1, "example.com", DNS_TYPE_A, DNS_FLAG_CD), false)
-            .unwrap();
-        let DnsOutboundDecision::HijackUnsafe(cd) = cd else {
-            panic!("expected unsafe CD hijack");
-        };
-        assert!(cd.checking_disabled());
+        for flags in [DNS_FLAG_AD, DNS_FLAG_CD, DNS_FLAG_RD | DNS_FLAG_AD] {
+            assert_eq!(
+                policy
+                    .decide_message(&query(1, "example.com", DNS_TYPE_A, flags), false)
+                    .unwrap(),
+                DnsOutboundDecision::Hijack
+            );
+        }
 
         let dnssec_ok = with_edns(query(1, "example.com", DNS_TYPE_A, 0), DNS_EDNS_DO, &[]);
-        let DnsOutboundDecision::HijackUnsafe(dnssec_ok) =
-            policy.decide_message(&dnssec_ok, false).unwrap()
-        else {
-            panic!("expected unsafe DO hijack");
-        };
-        assert!(dnssec_ok.dnssec_ok());
+        assert_eq!(
+            policy.decide_message(&dnssec_ok, false).unwrap(),
+            DnsOutboundDecision::Hijack
+        );
 
         let options = with_edns(query(1, "example.com", DNS_TYPE_A, 0), 0, &[0, 3, 0, 0]);
-        let DnsOutboundDecision::HijackUnsafe(options) =
-            policy.decide_message(&options, false).unwrap()
-        else {
-            panic!("expected unsafe EDNS options hijack");
-        };
-        assert!(options.has_edns_options());
+        assert_eq!(
+            policy.decide_message(&options, false).unwrap(),
+            DnsOutboundDecision::Hijack
+        );
 
         let unsupported = with_edns(query(1, "example.com", DNS_TYPE_A, 0), 1 << 16, &[]);
         let DnsOutboundDecision::HijackUnsafe(unsupported) =
@@ -1041,6 +1041,7 @@ mod tests {
             panic!("expected unsupported EDNS hijack");
         };
         assert!(unsupported.has_unsupported_edns());
+        assert!(!unsupported.dnssec_ok());
     }
 
     #[test]
