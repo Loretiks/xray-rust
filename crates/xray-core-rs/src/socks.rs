@@ -733,7 +733,11 @@ pub(crate) async fn handle_socks_connect<const SOCKS_REPLY: bool>(
             return;
         }
     };
-    let connection = connection_registry.register(
+    let connection = connection_registry.register_from(
+        crate::connection::ConnectionOrigin {
+            source: inbound.peer_addr().ok(),
+            route_target: Some(route_target.clone()),
+        },
         inbound_tag.clone(),
         selected.tag.clone(),
         dial_target.clone(),
@@ -1604,7 +1608,11 @@ async fn bridge_socks_udp_flow(
         );
     }
 
-    let connection = context.connection_registry.register(
+    let connection = context.connection_registry.register_from(
+        crate::connection::ConnectionOrigin {
+            source: context.source(),
+            route_target: Some(route_target.clone()),
+        },
         context.inbound_tag.clone(),
         selected.tag.clone(),
         dial_target.clone(),

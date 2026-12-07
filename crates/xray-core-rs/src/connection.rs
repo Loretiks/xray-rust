@@ -40,6 +40,22 @@ pub struct ConnectionInfo {
     pub network: Network,
     pub target: Target,
     pub started_unix_ms: u64,
+    /// The client address the inbound accepted the connection from, when it
+    /// is known (SOCKS, HTTP, transparent proxy).
+    pub source: Option<std::net::SocketAddr>,
+    /// The target routing matched, when sniffing replaced the dialed one
+    /// (a domain seen in TLS SNI or HTTP Host while the client dialed an IP).
+    pub route_target: Option<Target>,
+    /// Payload bytes relayed so far, filled in when a snapshot is taken.
+    pub uplink_bytes: u64,
+    pub downlink_bytes: u64,
+}
+
+/// Where a connection comes from, as its inbound knows it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ConnectionOrigin {
+    pub(crate) source: Option<std::net::SocketAddr>,
+    pub(crate) route_target: Option<Target>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +160,12 @@ impl ConnectionRegistry {
             connections: state
                 .active
                 .values()
-                .map(|entry| entry.info.clone())
+                .map(|entry| {
+                    let mut info = entry.info.clone();
+                    info.uplink_bytes = entry.traffic.uplink_bytes.load(Ordering::Acquire);
+                    info.downlink_bytes = entry.traffic.downlink_bytes.load(Ordering::Acquire);
+                    info
+                })
                 .collect(),
         }
     }
@@ -205,6 +226,16 @@ impl ConnectionRegistry {
         outbound_tag: Option<String>,
         target: Target,
     ) -> ConnectionLease {
+        self.register_from(ConnectionOrigin::default(), inbound_tag, outbound_tag, target)
+    }
+
+    pub(crate) fn register_from(
+        self: &Arc<Self>,
+        origin: ConnectionOrigin,
+        inbound_tag: Option<String>,
+        outbound_tag: Option<String>,
+        target: Target,
+    ) -> ConnectionLease {
         let id = loop {
             let value = self.next_id.fetch_add(1, Ordering::Relaxed);
             if let Some(id) = ConnectionId::from_raw(value) {
@@ -219,8 +250,12 @@ impl ConnectionRegistry {
             inbound_tag,
             outbound_tag: outbound_tag.clone(),
             network: target.network,
+            route_target: origin.route_target.filter(|route| *route != target),
             target,
             started_unix_ms: unix_millis(),
+            source: origin.source,
+            uplink_bytes: 0,
+            downlink_bytes: 0,
         };
         let mut state = self
             .state
@@ -372,6 +407,25 @@ mod tests {
             443,
             Network::Tcp,
         )
+    }
+
+    #[test]
+    fn snapshot_reports_client_route_target_and_bytes() {
+        let registry = Arc::new(ConnectionRegistry::new());
+        let client: std::net::SocketAddr = "192.168.1.50:51000".parse().unwrap();
+        let dialed = Target::new(TargetAddr::Ip("203.0.113.7".parse().unwrap()), 443, Network::Tcp);
+        let origin = super::ConnectionOrigin { source: Some(client), route_target: Some(target()) };
+        let sniffed = registry.register_from(origin, None, Some("direct".to_owned()), dialed.clone());
+        sniffed.traffic().record_uplink(10);
+        sniffed.traffic().record_downlink(250);
+        let same = super::ConnectionOrigin { source: None, route_target: Some(dialed.clone()) };
+        let _plain = registry.register_from(same, None, None, dialed);
+        let snapshot = registry.snapshot();
+        let first = &snapshot.connections[0];
+        assert_eq!(first.source, Some(client));
+        assert_eq!(first.route_target, Some(target()));
+        assert_eq!((first.uplink_bytes, first.downlink_bytes), (10, 250));
+        assert_eq!(snapshot.connections[1].route_target, None, "a route target equal to the dialed one is not repeated");
     }
 
     #[test]
