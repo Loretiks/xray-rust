@@ -324,6 +324,18 @@ impl Parser<'_> {
         let baselines =
             self.parse_least_load_baselines(settings.get("baselines"), &settings_path)?;
         let costs = self.parse_least_load_costs(settings.get("costs"), &settings_path)?;
+        let rank_by_average = match settings.get("rankBy") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(rank)) if rank == "deviation" => false,
+            Some(Value::String(rank)) if rank == "average" => true,
+            Some(_) => {
+                self.error(
+                    format!("{settings_path}.rankBy"),
+                    "leastLoad rankBy must be \"deviation\" or \"average\"",
+                );
+                return None;
+            }
+        };
 
         Some(RoutingLeastLoadSettings {
             expected,
@@ -331,6 +343,7 @@ impl Parser<'_> {
             tolerance_millionths,
             baselines,
             costs,
+            rank_by_average,
         })
     }
 

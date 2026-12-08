@@ -174,7 +174,7 @@ objects! {
         ["tag", "protocol", "listen", "port", "settings", "sniffing"],
         "socks (alias mixed: SOCKS 5, SOCKS 4/4a CONNECT and HTTP CONNECT on one port), http and tun. Only loopback listeners unless allowUnauthenticatedLan is explicitly true. TUN settings have a separate compatibility surface."),
     LEAST_LOAD: ("$.routing.balancers[].strategy.settings (leastLoad)",
-        ["expected", "maxRTT", "tolerance", "baselines", "costs"],
+        ["expected", "maxRTT", "tolerance", "baselines", "costs", "rankBy"],
         "Value types, bounds and activation rules are enforced by the executable parser."),
     LEAST_LOAD_COST: ("$.routing.balancers[].strategy.settings.costs[]",
         ["regexp", "match", "value"],

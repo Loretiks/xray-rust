@@ -1122,7 +1122,8 @@
         "maxRTT",
         "tolerance",
         "baselines",
-        "costs"
+        "costs",
+        "rankBy"
       ],
       "id": "LEAST_LOAD",
       "notes": "Value types, bounds and activation rules are enforced by the executable parser."

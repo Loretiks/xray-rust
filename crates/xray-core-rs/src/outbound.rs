@@ -2785,9 +2785,12 @@ impl OutboundSelectionOverlay {
             })
             .collect::<Vec<_>>();
         candidates.sort_unstable_by(|left, right| {
-            left.0
-                .cmp(&right.0)
-                .then_with(|| left.1.cmp(&right.1))
+            let primary = if settings.rank_by_average {
+                left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0))
+            } else {
+                left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1))
+            };
+            primary
                 .then_with(|| left.2.cmp(&right.2))
                 .then_with(|| right.3.cmp(&left.3))
                 .then_with(|| left.4.cmp(right.4))
@@ -8251,6 +8254,58 @@ mod tests {
             )
             .unwrap();
         assert_eq!(selected.tag.as_deref(), Some("proxy-b"));
+    }
+
+    #[test]
+    fn least_load_rank_by_average_prefers_lower_average_over_lower_deviation() {
+        let settings = RoutingLeastLoadSettings {
+            rank_by_average: true,
+            tolerance_millionths: 200_000,
+            ..Default::default()
+        };
+        let mut config = selector_group_config(RoutingBalancerStrategy::LeastLoad(settings));
+        config.outbounds.push(direct_selection_vless("proxy-c"));
+        let graph = Arc::new(OutboundGraph::new(Arc::new(config)));
+        let proxy_a = graph.node_for_tag("proxy-a").unwrap();
+        let proxy_b = graph.node_for_tag("proxy-b").unwrap();
+        let proxy_c = graph.node_for_tag("proxy-c").unwrap();
+        let router = OutboundRouter::from_factory(Arc::new(OutboundFactory::new(graph)));
+        let target = domain_tcp_target("example.test");
+
+        // a: fast but jittery; b: slow and steady; c: fastest but loses half of its probes.
+        for (node, first, second) in [(proxy_a, 30, 60), (proxy_b, 140, 141), (proxy_c, 10, 10)] {
+            router
+                .selection()
+                .record_health_success(node, Duration::from_millis(first), 1_000);
+            router
+                .selection()
+                .record_health_success(node, Duration::from_millis(second), 2_000);
+        }
+        router.selection().record_health_failure(
+            proxy_c,
+            OutboundHealthFailure::Timeout,
+            3_000,
+        );
+        router
+            .selection()
+            .record_health_success(proxy_c, Duration::from_millis(10), 4_000);
+        router.selection().record_health_failure(
+            proxy_c,
+            OutboundHealthFailure::Timeout,
+            5_000,
+        );
+        router
+            .selection()
+            .record_health_success(proxy_c, Duration::from_millis(10), 6_000);
+
+        let selected = router
+            .select_tcp_outbound_for_session_with_tag(
+                &xray_config::RouteContext::default(),
+                &target,
+                true,
+            )
+            .unwrap();
+        assert_eq!(selected.tag.as_deref(), Some("proxy-a"));
     }
 
     #[test]

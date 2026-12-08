@@ -115,6 +115,10 @@ pub struct RoutingLeastLoadSettings {
     pub tolerance_millionths: u32,
     pub baselines: Vec<Duration>,
     pub costs: Vec<RoutingLeastLoadCost>,
+    /// Extension (`"rankBy": "average"`): rank eligible candidates by their
+    /// average probe RTT first and use the RTT deviation only as a
+    /// tiebreak. The default keeps Xray's deviation-first order.
+    pub rank_by_average: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
