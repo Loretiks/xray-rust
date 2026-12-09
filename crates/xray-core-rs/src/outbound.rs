@@ -2757,13 +2757,10 @@ impl OutboundSelectionOverlay {
                 if metrics.sample_count == 0 {
                     return None;
                 }
-                if settings.tolerance_millionths > 0
+                let unstable = settings.tolerance_millionths > 0
                     && u128::from(metrics.failure_count) * 1_000_000
                         > u128::from(metrics.sample_count)
-                            * u128::from(settings.tolerance_millionths)
-                {
-                    return None;
-                }
+                            * u128::from(settings.tolerance_millionths);
                 let tag = self.graph.node(node)?.tag()?;
                 let cost = group
                     .least_load_costs
@@ -2781,6 +2778,7 @@ impl OutboundSelectionOverlay {
                     metrics.sample_count,
                     tag,
                     node,
+                    unstable,
                 ))
             })
             .collect::<Vec<_>>();
@@ -2795,6 +2793,13 @@ impl OutboundSelectionOverlay {
                 .then_with(|| right.3.cmp(&left.3))
                 .then_with(|| left.4.cmp(right.4))
         });
+        // The tolerance drops members that failed too many probes in the window. With `rankBy: average` (an extension
+        // of this fork) it must not leave the balancer with nothing: after an outage of the whole uplink every member
+        // exceeds it for a full window although the latest probes succeed again. Then all healthy members stay and
+        // are ranked as usual (`retain` keeps the order). Without the extension a balancer behaves as in Xray-core.
+        if !settings.rank_by_average || candidates.iter().any(|candidate| !candidate.6) {
+            candidates.retain(|candidate| !candidate.6);
+        }
         if candidates.is_empty() {
             return None;
         }
@@ -8410,6 +8415,46 @@ mod tests {
             .select_tcp_outbound_for_session(None, &target)
             .unwrap();
         assert!(matches!(selected, TcpOutbound::Freedom(_)));
+    }
+
+    #[test]
+    fn least_load_tolerance_keeps_healthy_members_after_an_uplink_outage() {
+        let settings = RoutingLeastLoadSettings {
+            rank_by_average: true,
+            tolerance_millionths: 250_000,
+            ..Default::default()
+        };
+        let config = selector_group_config(RoutingBalancerStrategy::LeastLoad(settings));
+        let graph = Arc::new(OutboundGraph::new(Arc::new(config)));
+        let proxy_a = graph.node_for_tag("proxy-a").unwrap();
+        let proxy_b = graph.node_for_tag("proxy-b").unwrap();
+        let router = OutboundRouter::from_factory(Arc::new(OutboundFactory::new(graph)));
+        let target = domain_tcp_target("example.test");
+        let select = || {
+            router
+                .select_tcp_outbound_for_session_with_tag(
+                    &xray_config::RouteContext::default(),
+                    &target,
+                    true,
+                )
+                .unwrap()
+                .tag
+        };
+
+        // The uplink was down for two probes: both members lost half of their window, then answer again.
+        for (node, ms) in [(proxy_a, 40), (proxy_b, 20)] {
+            router.selection().record_health_success(node, Duration::from_millis(ms), 1_000);
+            router.selection().record_health_failure(node, OutboundHealthFailure::Timeout, 2_000);
+            router.selection().record_health_failure(node, OutboundHealthFailure::Timeout, 3_000);
+            router.selection().record_health_success(node, Duration::from_millis(ms), 4_000);
+        }
+        assert_eq!(select().as_deref(), Some("proxy-b"));
+
+        // A member within the tolerance is still preferred over one beyond it.
+        for at in [5_000, 6_000, 7_000, 8_000, 9_000, 10_000, 11_000, 12_000] {
+            router.selection().record_health_success(proxy_a, Duration::from_millis(40), at);
+        }
+        assert_eq!(select().as_deref(), Some("proxy-a"));
     }
 
     #[test]
