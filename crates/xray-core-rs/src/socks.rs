@@ -737,6 +737,7 @@ pub(crate) async fn handle_socks_connect<const SOCKS_REPLY: bool>(
         crate::connection::ConnectionOrigin {
             source: inbound.peer_addr().ok(),
             route_target: Some(route_target.clone()),
+            rule: selected.rule,
         },
         inbound_tag.clone(),
         selected.tag.clone(),
@@ -1612,6 +1613,7 @@ async fn bridge_socks_udp_flow(
         crate::connection::ConnectionOrigin {
             source: context.source(),
             route_target: Some(route_target.clone()),
+            rule: selected.rule,
         },
         context.inbound_tag.clone(),
         selected.tag.clone(),

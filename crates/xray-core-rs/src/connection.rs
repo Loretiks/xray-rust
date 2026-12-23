@@ -46,6 +46,9 @@ pub struct ConnectionInfo {
     /// The target routing matched, when sniffing replaced the dialed one
     /// (a domain seen in TLS SNI or HTTP Host while the client dialed an IP).
     pub route_target: Option<Target>,
+    /// The routing rule that chose the outbound, by its place in the
+    /// configuration; `None` for the default outbound or an unknown rule.
+    pub rule: Option<usize>,
     /// Payload bytes relayed so far, filled in when a snapshot is taken.
     pub uplink_bytes: u64,
     pub downlink_bytes: u64,
@@ -56,6 +59,7 @@ pub struct ConnectionInfo {
 pub(crate) struct ConnectionOrigin {
     pub(crate) source: Option<std::net::SocketAddr>,
     pub(crate) route_target: Option<Target>,
+    pub(crate) rule: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -254,6 +258,7 @@ impl ConnectionRegistry {
             target,
             started_unix_ms: unix_millis(),
             source: origin.source,
+            rule: origin.rule,
             uplink_bytes: 0,
             downlink_bytes: 0,
         };
@@ -414,17 +419,18 @@ mod tests {
         let registry = Arc::new(ConnectionRegistry::new());
         let client: std::net::SocketAddr = "192.168.1.50:51000".parse().unwrap();
         let dialed = Target::new(TargetAddr::Ip("203.0.113.7".parse().unwrap()), 443, Network::Tcp);
-        let origin = super::ConnectionOrigin { source: Some(client), route_target: Some(target()) };
+        let origin = super::ConnectionOrigin { source: Some(client), route_target: Some(target()), rule: Some(3) };
         let sniffed = registry.register_from(origin, None, Some("direct".to_owned()), dialed.clone());
         sniffed.traffic().record_uplink(10);
         sniffed.traffic().record_downlink(250);
-        let same = super::ConnectionOrigin { source: None, route_target: Some(dialed.clone()) };
+        let same = super::ConnectionOrigin { source: None, route_target: Some(dialed.clone()), rule: None };
         let _plain = registry.register_from(same, None, None, dialed);
         let snapshot = registry.snapshot();
         let first = &snapshot.connections[0];
         assert_eq!(first.source, Some(client));
         assert_eq!(first.route_target, Some(target()));
         assert_eq!((first.uplink_bytes, first.downlink_bytes), (10, 250));
+        assert_eq!((first.rule, snapshot.connections[1].rule), (Some(3), None));
         assert_eq!(snapshot.connections[1].route_target, None, "a route target equal to the dialed one is not repeated");
     }
 

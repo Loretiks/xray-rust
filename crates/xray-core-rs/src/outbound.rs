@@ -489,6 +489,8 @@ pub(crate) enum TcpSessionOutbound {
 pub(crate) struct SelectedTcpSessionOutbound {
     pub(crate) outbound: TcpSessionOutbound,
     pub(crate) tag: Option<String>,
+    /// The routing rule that matched, by its place in the configuration.
+    pub(crate) rule: Option<usize>,
     /// The leaf the flow goes through, to report a failed open by.
     pub(crate) node: OutboundNodeId,
 }
@@ -508,6 +510,8 @@ pub(crate) enum UdpSessionOutbound {
 pub(crate) struct SelectedUdpSessionOutbound {
     pub(crate) outbound: UdpSessionOutbound,
     pub(crate) tag: Option<String>,
+    /// The routing rule that matched, by its place in the configuration.
+    pub(crate) rule: Option<usize>,
     /// The leaf the flow goes through, to report a failed open by.
     pub(crate) node: OutboundNodeId,
 }
@@ -3414,8 +3418,8 @@ impl OutboundRouter {
         include_tag: bool,
         dns_resolver: &dyn DnsResolver,
     ) -> Result<SelectedTcpSessionOutbound, CoreError> {
-        let node = self
-            .select_session_node_with_resolver(route, target, dial_target, dns_resolver)
+        let (node, rule) = self
+            .select_session_route_with_resolver(route, target, dial_target, dns_resolver)
             .await?;
         let tag = include_tag
             .then(|| self.graph().node(node).and_then(|node| node.tag.clone()))
@@ -3440,6 +3444,7 @@ impl OutboundRouter {
         Ok(SelectedTcpSessionOutbound {
             outbound,
             tag,
+            rule,
             node,
         })
     }
@@ -3551,7 +3556,7 @@ impl OutboundRouter {
         if !self.may_select_dns_outbound_in_policy(&policy, route.inbound_tag, target) {
             return Ok(None);
         }
-        let node = self
+        let (node, _) = self
             .select_configured_node_with_resolver_in_policy(
                 &policy,
                 route,
@@ -3632,8 +3637,8 @@ impl OutboundRouter {
         include_tag: bool,
         dns_resolver: &dyn DnsResolver,
     ) -> Result<SelectedUdpSessionOutbound, CoreError> {
-        let node = self
-            .select_session_node_with_resolver(route, target, dial_target, dns_resolver)
+        let (node, rule) = self
+            .select_session_route_with_resolver(route, target, dial_target, dns_resolver)
             .await?;
         let tag = include_tag
             .then(|| self.graph().node(node).and_then(|node| node.tag.clone()))
@@ -3655,6 +3660,7 @@ impl OutboundRouter {
         Ok(SelectedUdpSessionOutbound {
             outbound,
             tag,
+            rule,
             node,
         })
     }
@@ -3837,6 +3843,21 @@ impl OutboundRouter {
         dial_target: &Target,
         dns_resolver: &dyn DnsResolver,
     ) -> Result<OutboundNodeId, CoreError> {
+        self.select_session_route_with_resolver(route, target, dial_target, dns_resolver)
+            .await
+            .map(|(node, _)| node)
+    }
+
+    /// As [`Self::select_session_node_with_resolver`], with the index of the
+    /// rule the session itself matched. The rules its loopbacks match are not
+    /// reported, and `None` means the default outbound.
+    async fn select_session_route_with_resolver(
+        &self,
+        route: &RouteContext<'_>,
+        target: &Target,
+        dial_target: &Target,
+        dns_resolver: &dyn DnsResolver,
+    ) -> Result<(OutboundNodeId, Option<usize>), CoreError> {
         // Retain one immutable policy snapshot across any DNS await so a flow
         // never observes rules from two revisions.
         let policy = self.routing_policy_state();
@@ -3857,19 +3878,26 @@ impl OutboundRouter {
         target: &Target,
         dial_target: &Target,
         dns_resolver: &dyn DnsResolver,
-    ) -> Result<OutboundNodeId, CoreError> {
+    ) -> Result<(OutboundNodeId, Option<usize>), CoreError> {
         // A `routeOnly` sniffed domain routes with the IP still dialed, as
         // Xray-core keeps `ob.Target` beside `ob.RouteTarget`. A fake IP has
         // already given way to its domain in `dial_target`, as there.
-        let node = match select_routed_target_with_resolver(
+        let routed = select_routed_target_with_resolver(
             &policy.routing,
             route,
             target,
             target_ip(dial_target),
             dns_resolver,
         )
-        .await?
-        {
+        .await?;
+        // The target is borrowed from its rule, so its address names the rule.
+        let rule = routed.and_then(|routed| {
+            let rules = policy.routing.rules.iter();
+            rules
+                .map(|rule| &rule.target)
+                .position(|target| std::ptr::eq(target, routed))
+        });
+        let node = match routed {
             Some(target) => self.node_for_target(target)?,
             None => self.select_default_configured_node()?,
         };
@@ -3884,6 +3912,7 @@ impl OutboundRouter {
             Some(target_network(dial_target)),
             Some(dial_target.port),
         )
+        .map(|node| (node, rule))
     }
 
     fn select_configured_node_direct(

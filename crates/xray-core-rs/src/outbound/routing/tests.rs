@@ -722,6 +722,25 @@ async fn loopback_selection(
 }
 
 #[tokio::test]
+async fn sessions_report_the_rule_they_matched() {
+    let router = OutboundRouter::new(Arc::new(loopback_config(json!({"rules": [
+        {"inboundTag": ["again"], "outboundTag": "direct"},
+        {"inboundTag": ["socks-in"], "outboundTag": "lb"},
+        {"inboundTag": ["other"], "outboundTag": "direct"}
+    ]}))));
+    let resolver = Resolver::new(vec!["203.0.113.7".parse().unwrap()]);
+    // The loopback's own rule (0) is not the one that chose the outbound.
+    for (inbound, rule) in [("socks-in", Some(1)), ("other", Some(2)), ("unknown", None)] {
+        let route = xray_config::RouteContext::inbound(Some(inbound));
+        let (_, matched) = router
+            .select_session_route_with_resolver(&route, &target(), &target(), &resolver)
+            .await
+            .unwrap();
+        assert_eq!(matched, rule, "{inbound}");
+    }
+}
+
+#[tokio::test]
 async fn loopbacks_route_again_from_their_inbound_tag() {
     let router = OutboundRouter::new(Arc::new(loopback_config(json!({"rules": [
         {"inboundTag": ["socks-in"], "outboundTag": "lb"},
